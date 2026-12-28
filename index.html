@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Meridian Markets</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>tailwind.config={theme:{extend:{colors:{bg:'var(--bg)',panel:'var(--panel)',line:'var(--line)',ink:'var(--ink)',mute:'var(--mute)',up:'var(--up)',down:'var(--down)',acc:'#4c8dff'}}}}</script>
+<style>
+:root{--bg:#03060d;--panel:#0a1222;--line:#1b2944;--ink:#e8eefb;--mute:#8595b4;--up:#22c38e;--down:#ff5b6e;color-scheme:dark}
+:root.light{--bg:#f3f6fb;--panel:#fff;--line:#dbe2ee;--ink:#0b1426;--mute:#566480;--up:#087f5b;--down:#c92a40;color-scheme:light}
+body{background:var(--bg) linear-gradient(var(--line) 1px,transparent 1px) 0 0/100% 64px;color:var(--ink);font-family:'IBM Plex Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+input,select{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-width:0}
+button{transition:.2s}button:hover{filter:brightness(1.3)}
+</style></head><body><div id="root">Loading… (an internet connection is required)</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.26.4/babel.min.js"></script>
+<script type="text/tsx" id="app">
+const {useState,useEffect,useRef}=React;
+declare const LightweightCharts:any;
+type Quote={c:number;d:number;dp:number;t:number};
+type Bar={time:number;open:number;high:number;low:number;close:number;volume:number};
+const CO:Record<string,[string,string,number]>={
+ AAPL:['Apple','Designs iPhone, Mac, iPad and wearables, and runs services such as the App Store.',230],
+ NVDA:['Nvidia','Designs GPUs and computing platforms used in AI, data centers and gaming.',140],
+ TSLA:['Tesla','Makes electric vehicles, energy storage and solar products.',300],
+ MSFT:['Microsoft','Sells software and cloud services, including Windows, Microsoft 365 and Azure.',430],
+ AMZN:['Amazon','Runs online retail, logistics and the AWS cloud platform.',210],
+ GOOGL:['Alphabet (Google)','Parent of Google Search, YouTube, Android and Google Cloud.',180],
+ META:['Meta','',600],
+ NFLX:['Netflix','',90],
+ AMD:['AMD','',150],
+ INTC:['Intel','',35],
+ JPM:['JPMorgan Chase','',260],
+ V:['Visa','',330],
+ WMT:['Walmart','',100],
+ COST:['Costco','',900],
+ KO:['Coca-Cola','',70],
+ PEP:['PepsiCo','',145],
+ MCD:['McDonald\'s','',300],
+ DIS:['Disney','',110],
+ NKE:['Nike','',65],
+ XOM:['ExxonMobil','',115]};
+const IDX=[['SPY','S&P 500',600],['ONEQ','NASDAQ Composite',80],['DIA','Dow Jones',440]] as const;
+const RANGES:Record<string,[string,number]>={'1D':['5min',78],'1W':['30min',65],'1M':['1day',22],'3M':['1day',66],'6M':['1day',130],'1Y':['1day',252],'5Y':['1week',260]};
+
+function useStore<T>(k:string,init:T){const [v,set]=useState<T>(()=>{try{const s=localStorage.getItem('m_'+k);return s?JSON.parse(s):init}catch{return init}});
+ useEffect(()=>{try{localStorage.setItem('m_'+k,JSON.stringify(v))}catch{}},[v]);return [v,set] as const}
+const seed=(s:string)=>[...s].reduce((a,c)=>a*31+c.charCodeAt(0)>>>0,7);
+function demoBars(s:string,r:string):Bar[]{let x=seed(s+r);const rnd=()=>(x=(x*16807)%2147483647)/2147483647;
+ const base=CO[s]?.[2]??IDX.find(i=>i[0]===s)?.[2]??100,n=RANGES[r][1],step=r==='1D'?300:r==='1W'?1800:r==='5Y'?604800:86400;
+ let p=base*.9;const out=Array.from({length:n},(_,i)=>{const o=p;p=p*(1+(rnd()-.48)*.025);return{time:1750000000+i*step,open:o,close:p,high:Math.max(o,p)*1.006,low:Math.min(o,p)*.994,volume:Math.round(1e6+rnd()*9e6)}});
+ const k=base/p;return out.map(b=>({...b,open:b.open*k,close:b.close*k,high:b.high*k,low:b.low*k}))}
+function demoQuote(s:string):Quote{const b=demoBars(s,'1M'),c=b[b.length-1].close,pc=b[b.length-2].close;const m=c*(1+.025*Math.sin(Date.now()/45000+seed(s)%100));return{c:m,d:m-pc,dp:(m/pc-1)*100,t:0}}
+async function getJSON(u:string){const r=await fetch(u);if(!r.ok)throw Error(r.status===429?'Rate limit reached. Wait a minute, then refresh.':r.status===401||r.status===403?'The API key was rejected or your plan lacks this data.':'Request failed ('+r.status+').');return r.json()}
+const fh=(path:string,key:string)=>getJSON('https://finnhub.io/api/v1/'+path+'&token='+encodeURIComponent(key));
+function useAsync<T>(fn:()=>Promise<T>,deps:any[]){const [st,set]=useState<{data?:T;err?:string;load:boolean}>({load:true});
+ useEffect(()=>{let live=true;set({load:true});fn().then(data=>live&&set({data,load:false}),e=>live&&set({err:e.message,load:false}));return()=>{live=false}},deps);return st}
+
+const Card=({children,className=''}:any)=><section className={'bg-panel border border-line rounded-lg p-4 '+className}>{children}</section>;
+const Load=()=><div className="h-20 animate-pulse rounded bg-line/50" aria-label="Loading"/>;
+const Err=({m}:{m:string})=><p role="alert" className="text-down py-3">{m}</p>;
+const Chg=({q}:{q?:Quote})=>q?<span className={q.d>=0?'text-up':'text-down'}>{q.d>=0?'▲ +':'▼ '}{q.dp.toFixed(2)}%</span>:<span className="text-mute">—</span>;
+
+function Chart({s,range,tdKey,demo,theme,money}:any){const el=useRef<HTMLDivElement>(null);
+ const st=useAsync<Bar[]>(async()=>{if(demo)return demoBars(s,range);if(!tdKey)throw Error('Add a Twelve Data key in Settings to load price history.');
+  const [iv,n]=RANGES[range];const j=await getJSON(`https://api.twelvedata.com/time_series?symbol=${s}&interval=${iv}&outputsize=${n}&apikey=${encodeURIComponent(tdKey)}`);
+  if(j.status==='error')throw Error(j.message);
+  return j.values.map((v:any)=>({time:Date.parse(v.datetime.replace(' ','T')+(v.datetime.length>10?'Z':'T00:00Z'))/1000,open:+v.open,high:+v.high,low:+v.low,close:+v.close,volume:+v.volume||0})).reverse()},[s,range,tdKey,demo]);
+ useEffect(()=>{if(!st.data||!el.current)return;const css=(n:string)=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const ch=LightweightCharts.createChart(el.current,{autoSize:true,layout:{background:{color:'transparent'},textColor:css('--mute')},grid:{vertLines:{visible:false},horzLines:{color:css('--line')}},timeScale:{timeVisible:range==='1D'||range==='1W',borderVisible:false},localization:{priceFormatter:money}});
+  const cs=ch.addCandlestickSeries({upColor:css('--up'),downColor:css('--down'),borderVisible:false,wickUpColor:css('--up'),wickDownColor:css('--down')});cs.setData(st.data);
+  const v=ch.addHistogramSeries({priceScaleId:'v',priceFormat:{type:'volume'}});ch.priceScale('v').applyOptions({scaleMargins:{top:.8,bottom:0}});
+  v.setData(st.data.map(b=>({time:b.time,value:b.volume,color:(b.close>=b.open?css('--up'):css('--down'))+'66'})));ch.timeScale().fitContent();return()=>ch.remove()},[st.data,theme,money]);
+ return st.load?<Load/>:st.err?<Err m={st.err}/>:<div ref={el} className="h-80 md:h-[420px]"/>}
+
+function Detail({s,app}:any){const {demo,key,money}=app;const [range,setRange]=useState(app.prefs.range);
+ const info=useAsync<any>(async()=>{if(demo){const h=demoBars(s,'1Y');return{cap:(seed(s)%3000+200)*1000,pe:15+seed(s)%40,hi:Math.max(...h.map(b=>b.high)),lo:Math.min(...h.map(b=>b.low)),vol:h[h.length-1].volume/1e6,news:['Sample headline: quarterly results preview','Sample headline: new product announcement'].map(headline=>({headline:headline+' ('+s+')',source:'Demo'}))}}
+  const day=(o:number)=>new Date(Date.now()-o*864e5).toISOString().slice(0,10);
+  const [p,m,n]=await Promise.all([fh(`stock/profile2?symbol=${s}`,key),fh(`stock/metric?symbol=${s}&metric=all`,key),fh(`company-news?symbol=${s}&from=${day(7)}&to=${day(0)}`,key)]);
+  const x=m.metric||{};return{name:p.name,industry:p.finnhubIndustry,cap:p.currency==='USD'?p.marketCapitalization:null,pe:x.peTTM,hi:x['52WeekHigh'],lo:x['52WeekLow'],vol:x['10DayAverageTradingVolume'],news:n.slice(0,6)}},[s,demo,key]);
+ const d=info.data,q=app.quotes[s];
+ return <div className="grid gap-4"><Card>
+  <div className="flex flex-wrap justify-between gap-3"><div><h2 className="text-2xl font-semibold">{CO[s]?.[0]??d?.name??s} <span className="text-mute text-base">{s}</span></h2>
+   <p className="text-3xl">{q?money(q.c):'—'} <span className="text-lg"><Chg q={q}/></span></p><p className="text-xs text-mute">{app.stamp(q)}</p></div>
+   <button className="self-start border border-line rounded px-3 py-2" onClick={()=>app.toggle(s)}>{app.watch.includes(s)?'★ Remove from watchlist':'☆ Add to watchlist'}</button></div>
+  <div className="flex flex-wrap gap-1 my-3">{Object.keys(RANGES).map(r=><button key={r} onClick={()=>setRange(r)} className={'px-3 py-1 rounded '+(r===range?'bg-acc text-white':'text-mute')}>{r}</button>)}</div>
+  <div className="mb-3"><Order s={s} app={app}/></div>
+  <Chart s={s} range={range} tdKey={app.tdKey} demo={demo} theme={app.prefs.theme} money={money}/></Card>
+  <Card>{info.load?<Load/>:info.err?<Err m={info.err}/>:<>
+   <p className="mb-3">{CO[s]?.[1]||(d.industry?'Industry: '+d.industry:'No description available.')}</p>
+   <dl className="grid grid-cols-2 md:grid-cols-5 gap-3">{[['Market cap',d.cap?money(d.cap*1e6,true):'—'],['P/E (TTM)',d.pe?d.pe.toFixed(1):'—'],['52-week high',d.hi?money(d.hi):'—'],['52-week low',d.lo?money(d.lo):'—'],[demo?'Volume':'10-day avg volume',d.vol?d.vol.toFixed(1)+'M':'—']].map(([a,b])=><div key={a}><dt className="text-mute text-sm">{a}</dt><dd className="text-lg">{b}</dd></div>)}</dl>
+   <h3 className="font-semibold mt-5">Company news{demo&&' (demo)'}</h3>{d.news.length?d.news.map((n:any,i:number)=><p key={i} className="border-t border-line py-2">{n.url?<a className="hover:text-acc" href={n.url} target="_blank" rel="noreferrer">{n.headline}</a>:n.headline} <span className="text-mute text-sm">{n.source}</span></p>):<p className="text-mute">No news in the past 7 days.</p>}</>}</Card></div>}
+
+function Rows({list,app}:any){return <div>{list.map((s:string)=><div key={s} className="flex items-center gap-3 border-t border-line py-2">
+ <button aria-label={'Toggle '+s+' in watchlist'} className="text-acc text-xl" onClick={()=>app.toggle(s)}>{app.watch.includes(s)?'★':'☆'}</button>
+ <button className="flex-1 flex justify-between gap-2 text-left" onClick={()=>app.open(s)}><span><b>{s}</b> <span className="text-mute">{CO[s]?.[0]}</span></span><span className="text-right">{app.quotes[s]?app.money(app.quotes[s].c):'—'}<br/><Chg q={app.quotes[s]}/></span></button></div>)}</div>}
+
+const START=100000;
+type Trade={id:number;s:string;n:number;p:number;side:'Buy'|'Sell';at:string};
+function book(trades:Trade[]){let cash=START,realized=0;const pos:Record<string,{n:number;cost:number}>={};
+ trades.forEach(x=>{const h=pos[x.s]||={n:0,cost:0};if(x.side==='Buy'){cash-=x.n*x.p;h.n+=x.n;h.cost+=x.n*x.p}else{const c=h.cost/h.n*x.n;cash+=x.n*x.p;realized+=x.n*x.p-c;h.n-=x.n;h.cost-=c}if(h.n<1e-9)delete pos[x.s]});return{cash,realized,pos}}
+function Order({s,app}:any){const [n,setN]=useState('');const [note,setNote]=useState('');const q=app.quotes[s];const {cash,pos}=book(app.trades);const own=pos[s]?.n||0;
+ const go=(side:'Buy'|'Sell')=>{const k=+n;if(!q)return setNote('No price available. Refresh and try again.');if(!(k>0))return setNote('Enter a number of shares above 0.');
+  if(side==='Buy'&&k*q.c>cash)return setNote('Not enough virtual cash.');if(side==='Sell'&&k>own+1e-9)return setNote('You only own '+own+' shares.');
+  app.setTrades([...app.trades,{id:Date.now(),s,n:k,p:q.c,side,at:new Date().toLocaleString()}]);setN('');setNote((side==='Buy'?'Bought ':'Sold ')+k+' '+s+'.')};
+ return <div><p className="text-sm text-mute mb-2">Practice trade, no real money. You own {+own.toFixed(4)}. Cash {app.money(cash)}.</p>
+  <div className="flex flex-wrap gap-2"><input type="number" min="0" step="any" aria-label="Shares" placeholder="Shares" value={n} onChange={e=>setN(e.target.value)}/>
+  <button className="bg-up text-black rounded px-5" onClick={()=>go('Buy')}>Buy</button><button className="bg-down text-black rounded px-5" onClick={()=>go('Sell')}>Sell</button></div>
+  <p role="status" className="mt-2">{n&&q?'Estimated total '+app.money(+n*q.c):note}</p></div>}
+function PL({data,money,theme}:any){const el=useRef<HTMLDivElement>(null);
+ useEffect(()=>{if(!el.current||!data.length)return;const ch=LightweightCharts.createChart(el.current,{autoSize:true,layout:{background:{color:'transparent'},textColor:'#8595b4'},grid:{vertLines:{visible:false},horzLines:{visible:false}},timeScale:{timeVisible:true,secondsVisible:true},localization:{priceFormatter:money}});
+  ch.addBaselineSeries({baseValue:{type:'price',price:0},topLineColor:'#22c38e',bottomLineColor:'#ff5b6e'}).setData(data);ch.timeScale().fitContent();return()=>ch.remove()},[data,money,theme]);
+ return data.length?<div ref={el} className="h-56"/>:<p className="text-mute">Make your first trade to start the chart.</p>}
+function Portfolio({app}:any){const [s,setS]=useState('AAPL');const {money,quotes,trades}=app;const {cash,realized,pos}=book(trades);
+ const rows=Object.entries(pos).map(([k,h])=>({s:k,...h,v:quotes[k]?quotes[k].c*h.n:null}));const priced=rows.filter(r=>r.v!=null);
+ const stocks=priced.reduce((a,r)=>a+r.v!,0),open=stocks-priced.reduce((a,r)=>a+r.cost,0),total=cash+stocks;
+ const colors=['#4c8dff','#a78bfa','#f5b942','#38c6d9','#e879b9','#94a3b8'];let acc=0;
+ const slices=[...priced.map(r=>[r.s,r.v!]),['Cash',cash]].map(([k,v]:any,i)=>{const a=acc;acc+=v/total*100;return{k,pct:v/total*100,c:colors[i%6],css:`${colors[i%6]} ${a}% ${acc}%`}});
+ return <div className="grid md:grid-cols-3 gap-4"><Card className="md:col-span-2"><p className="text-mute">Account value (virtual)</p><p className="text-3xl">{money(total)}</p>
+  <p>Cash {money(cash)}</p><p className={open>=0?'text-up':'text-down'}>Open profit/loss {money(open)}</p><p className={realized>=0?'text-up':'text-down'}>Realized profit/loss {money(realized)}</p>
+  {priced.length<rows.length&&<p className="text-mute text-sm">Holdings without a quote are excluded from totals.</p>}
+  <h3 className="font-semibold mt-4">Profit/loss over time</h3><PL data={app.hist} money={money} theme={app.prefs.theme}/><p className="text-xs text-mute">Recorded only while the app is open.</p>
+  <div className="my-4"><select className="mb-2" aria-label="Stock" value={s} onChange={e=>setS(e.target.value)}>{app.symbols.map((x:string)=><option key={x}>{x}</option>)}</select><Order key={s} s={s} app={app}/></div>
+  <h3 className="font-semibold">Holdings</h3>{rows.length?rows.map(r=><button key={r.s} onClick={()=>app.open(r.s)} className="w-full flex justify-between border-t border-line py-2"><span><b>{r.s}</b> {+r.n.toFixed(4)} @ {money(r.cost/r.n)}</span><span>{r.v==null?'—':money(r.v-r.cost)}</span></button>):<p className="text-mute">You own no shares yet.</p>}
+  <h3 className="font-semibold mt-4">History</h3>{[...trades].reverse().map((x:Trade)=><p key={x.id} className="border-t border-line py-1 text-sm">{x.at}: {x.side} {x.n} {x.s} at {money(x.p)}</p>)}</Card>
+  <Card><h3 className="font-semibold mb-3">Allocation</h3><div className="w-40 h-40 mx-auto rounded-full" style={{background:`conic-gradient(${slices.map(x=>x.css).join()})`,mask:'radial-gradient(circle,transparent 55%,#000 56%)'}}/>{slices.map(x=><p key={x.k} className="flex justify-between"><span style={{color:x.c}}>■ {x.k}</span>{x.pct.toFixed(1)}%</p>)}</Card></div>}
+
+function App(){const [tab,setTab]=useState('Dashboard');const [sel,setSel]=useState('AAPL');const [term,setTerm]=useState('');const [found,setFound]=useState<any[]>([]);const [msg,setMsg]=useState('');
+ const [prefs,setPrefs]=useStore('prefs',{theme:'dark',cur:'USD',range:'3M',auto:true});const [keys,setKeys]=useStore('keys',{fh:'',td:''});
+ const [watch,setWatch]=useStore<string[]>('watch',[]);const [dt,setDt]=useStore<Trade[]>('trades',[]);const [lt,setLt]=useStore<Trade[]>('trades_live',[]);const [dh,setDh]=useStore<any[]>('pl_demo',[]);const [lh,setLh]=useStore<any[]>('pl_live',[]);const [extra,setExtra]=useStore<string[]>('extra',[]);
+ const [tick,setTick]=useState(0);const demo=!keys.fh;const trades=demo?dt:lt,setTrades=demo?setDt:setLt,hist=demo?dh:lh,setHist=demo?setDh:setLh;const symbols=[...new Set([...Object.keys(CO),...extra,...watch,...Object.keys(book(trades).pos)])];
+ useEffect(()=>{document.documentElement.classList.toggle('light',prefs.theme==='light')},[prefs.theme]);
+ useEffect(()=>{if(!prefs.auto)return;const i=setInterval(()=>setTick(t=>t+1),demo?10000:60000);return()=>clearInterval(i)},[demo,prefs.auto]);
+ const all=[...IDX.map(i=>i[0]),...symbols];
+ const qs=useAsync<{q:Record<string,Quote>;fail:string}>(async()=>{const q:Record<string,Quote>={};let fail='';await Promise.all(all.map(async s=>{try{if(demo)q[s]=demoQuote(s);else{const r=await fh(`quote?symbol=${s}`,keys.fh);if(r.c)q[s]=r;else fail='No quote for '+s}}catch(e:any){fail=e.message}}));return{q,fail,k:keys.fh}},[keys.fh,all.join(),tick]);
+  const [snap,setLast]=useState<any>({q:{}});useEffect(()=>{if(qs.data)setLast(qs.data)},[qs.data]);const last:Record<string,Quote>=snap.k===keys.fh?snap.q:{};
+ useEffect(()=>{const {cash,pos}=book(trades);const h=Object.entries(pos);if(!trades.length||h.some(([s])=>!last[s]))return;
+  const point={time:Math.floor(Date.now()/1000),value:cash+h.reduce((a,[s,p])=>a+p.n*last[s].c,0)-START};setHist((old:any[])=>[...old.filter(x=>x.time<point.time),point].slice(-1000))},[snap,trades]);
+ const fx=useAsync<number>(async()=>prefs.cur==='USD'?1:(await getJSON('https://api.frankfurter.dev/v1/latest?base=USD')).rates[prefs.cur],[prefs.cur]);
+ const cur=fx.data?prefs.cur:'USD',rate=fx.data||1;
+ const money=React.useCallback((v:number,compact?:boolean)=>new Intl.NumberFormat(undefined,{style:'currency',currency:cur,notation:compact?'compact':'standard'}).format(v*rate),[cur,rate]);
+ const app={hist,trades,setTrades,demo,key:keys.fh,tdKey:keys.td,quotes:last,money,prefs,watch,symbols,toggle:(s:string)=>setWatch(watch.includes(s)?watch.filter(x=>x!==s):[...watch,s]),open:(s:string)=>{setSel(s);setTab('Stock')},
+  stamp:(q?:Quote)=>demo?'Demo data: synthetic, not real prices':q?'Finnhub quote as of '+new Date(q.t*1000).toLocaleString()+'. May be delayed.':'No quote available'};
+ const matches=symbols.filter(s=>(s+' '+(CO[s]?.[0]??'')).toLowerCase().includes(term.toLowerCase()));
+ const search=async(e:any)=>{e.preventDefault();setMsg('');setFound([]);if(demo){if(!matches.length)setMsg('Demo mode searches the listed stocks only.');return}
+  setMsg('Searching…');try{const r=await fh(`search?q=${encodeURIComponent(term)}&exchange=US`,keys.fh);setFound(r.result.slice(0,6));setMsg(r.result.length?'':'No matches.')}catch(x:any){setMsg(x.message)}};
+ const movers=[...symbols].filter(s=>last[s]).sort((a,b)=>Math.abs(last[b].dp)-Math.abs(last[a].dp)).slice(0,4);
+ return <div className="max-w-6xl mx-auto p-4">
+  <header className="flex flex-wrap items-center justify-between gap-3 mb-3"><h1 className="text-xl font-semibold">Meridian Markets</h1>
+   <nav className="flex flex-wrap gap-1">{['Dashboard','Stocks','Watchlist','Portfolio','Settings'].map(t=><button key={t} onClick={()=>setTab(t)} className={'px-3 py-2 rounded '+(tab===t?'bg-acc text-white':'text-mute')}>{t}</button>)}</nav></header>
+  <div className={'rounded border px-3 py-2 mb-4 flex justify-between gap-3 text-sm '+(demo?'border-amber-500 text-amber-500':'border-line text-mute')}><span>{demo?'DEMO DATA. All prices, statistics and news are invented. Add API keys in Settings.':'API data from Finnhub and Twelve Data. It may be delayed.'}</span><button onClick={()=>setTick(tick+1)}>{qs.load?'Loading…':'Refresh'}</button></div>
+  {qs.data?.fail&&<Err m={qs.data.fail}/>}{fx.err&&<Err m="Exchange rate unavailable, showing USD."/>}
+  <main>{tab==='Dashboard'&&<div className="grid gap-4"><div className="grid md:grid-cols-3 gap-4">{IDX.map(([s,n])=><button key={s} className="text-left" onClick={()=>app.open(s)}><Card className="hover:border-acc"><p>{n}</p><p className="text-2xl">{last[s]?money(last[s].c):qs.load?'…':'—'}</p><Chg q={last[s]}/><p className="text-xs text-mute">{s} ETF price, a proxy for the index level</p></Card></button>)}</div>
+    <div className="grid md:grid-cols-2 gap-4"><Card><h2 className="font-semibold">Biggest movers in your list</h2>{qs.load&&!movers.length?<Load/>:<Rows list={movers} app={app}/>}</Card>
+    <Card><h2 className="font-semibold mb-2">Market overview</h2><p><span className="text-up">{symbols.filter(s=>last[s]?.d>=0).length} rising</span>, <span className="text-down">{symbols.filter(s=>last[s]?.d<0).length} falling</span></p><p className="text-mute text-sm">Across the stocks you track.</p></Card></div></div>}
+  {tab==='Stocks'&&<Card><form onSubmit={search} className="flex gap-2 mb-3"><input className="flex-1" aria-label="Search" placeholder="Company name or ticker" value={term} onChange={e=>setTerm(e.target.value)}/><button className="bg-acc text-white rounded px-4">Search</button></form>
+    <p className="text-mute">{msg}</p>{found.map(r=><button key={r.symbol} className="block py-1 text-acc" onClick={()=>{if(!symbols.includes(r.symbol))setExtra([...extra,r.symbol]);app.open(r.symbol)}}>{r.symbol}: {r.description}</button>)}<Rows list={matches} app={app}/></Card>}
+  {tab==='Stock'&&<Detail key={sel} s={sel} app={app}/>}
+  {tab==='Watchlist'&&<Card><h2 className="font-semibold">Watchlist</h2>{watch.length?<Rows list={watch} app={app}/>:<p className="text-mute">Select ☆ beside a stock to add it.</p>}</Card>}
+  {tab==='Portfolio'&&<Portfolio app={app}/>}
+  {tab==='Settings'&&<Card className="grid gap-3 max-w-lg">
+   {([['theme','Theme',['dark','light']],['cur','Currency',['USD','EUR','GBP','JPY','CAD','INR']],['range','Default chart range',Object.keys(RANGES)]] as const).map(([k,l,o])=><label key={k} className="flex justify-between items-center">{l}<select value={(prefs as any)[k]} onChange={e=>setPrefs({...prefs,[k]:e.target.value})}>{o.map(x=><option key={x}>{x}</option>)}</select></label>)}
+   <label className="flex justify-between">Refresh quotes every minute<input type="checkbox" checked={prefs.auto} onChange={e=>setPrefs({...prefs,auto:e.target.checked})}/></label>
+   <form className="grid gap-2" onSubmit={(e:any)=>{e.preventDefault();const d=new FormData(e.target);setKeys({fh:String(d.get('fh')).trim(),td:String(d.get('td')).trim()});setMsg('')}}>
+    <input name="fh" type="password" placeholder="Finnhub API key (quotes, company data, news)" defaultValue={keys.fh}/><input name="td" type="password" placeholder="Twelve Data API key (charts)" defaultValue={keys.td}/><button className="bg-acc text-white rounded py-2">Save keys</button></form>
+   <p className="text-mute text-sm">Keys stay in this browser. Save empty fields to return to demo mode. Currency conversion uses Frankfurter daily reference rates.</p>
+   <button className="text-down text-left" onClick={()=>{setWatch([]);setTrades([]);setHist([]);setExtra([])}}>Reset watchlist and practice account</button></Card>}</main></div>}
+ReactDOM.createRoot(document.getElementById('root')!).render(<App/>);
+</script>
+<script>
+try{(0,eval)(Babel.transform(document.getElementById('app').textContent,{filename:'app.tsx',presets:['typescript','react']}).code)}
+catch(e){document.getElementById('root').textContent='The app could not start: '+e.message}
+</script></body></html>
