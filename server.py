@@ -1,5 +1,6 @@
 """Backend for Meridian Markets. Run: uvicorn server:app --reload"""
 import os
+import re
 import time
 from typing import Literal
 from pathlib import Path
@@ -97,6 +98,45 @@ def check_limits(visitor):
     usage["total"] += 1
 
 
+# Words people use -> ticker symbols
+NAMES = {"apple": "AAPL", "nvidia": "NVDA", "tesla": "TSLA", "microsoft": "MSFT",
+         "amazon": "AMZN", "google": "GOOGL", "alphabet": "GOOGL", "meta": "META",
+         "netflix": "NFLX", "amd": "AMD", "intel": "INTC", "jpmorgan": "JPM",
+         "visa": "V", "walmart": "WMT", "costco": "COST", "coca-cola": "KO",
+         "coke": "KO", "pepsi": "PEP", "pepsico": "PEP", "mcdonald": "MCD",
+         "disney": "DIS", "nike": "NKE", "exxon": "XOM", "s&p": "SPY",
+         "nasdaq": "ONEQ", "dow": "DIA"}
+
+
+def live_quotes(messages):
+    """Look up prices for stocks named in the latest questions that name one."""
+    symbols = []
+    for turn in reversed(messages):
+        if turn.role != "user":
+            continue
+        text = turn.content.lower()
+        for name, symbol in NAMES.items():
+            word = rf"(?<![a-z]){re.escape(name)}(?![a-z])"
+            ticker = symbol != "V" and re.search(rf"\b{symbol}\b", turn.content)
+            if (re.search(word, text) or ticker) and symbol not in symbols:
+                symbols.append(symbol)
+        if symbols:  # a follow-up like "and today?" uses the earlier stock
+            break
+
+    lines = []
+    for symbol in symbols[:4]:
+        try:
+            q = fetch("https://finnhub.io/api/v1/quote", {"symbol": symbol}, 55,
+                      {"X-Finnhub-Token": FINNHUB_KEY})
+            when = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(q["t"]))
+            if q["c"]:
+                lines.append(f"{symbol}: ${q['c']:.2f}, change {q['dp']:+.2f}% "
+                             f"from previous close, as of {when}")
+        except (HTTPException, KeyError, TypeError, ValueError):
+            pass
+    return "\n".join(lines)
+
+
 @app.post("/api/chat")
 def chat(body: Chat, request: Request):
     if not GEMINI_KEY:
@@ -106,6 +146,12 @@ def chat(body: Chat, request: Request):
     try:
         agent = MeridianAgent()  # your agent, from the agent folder
         agent.history = [turn.model_dump() for turn in body.messages[:-1]]
+        quotes = live_quotes(body.messages)
+        if quotes:
+            agent.instructions += (
+                "\nQuotes from this website (may be delayed). Use these numbers, "
+                "say when they are from, and don't guess why a price moved. "
+                "SPY, ONEQ and DIA are ETF prices, not index levels.\n" + quotes)
         return {"answer": agent.ask(body.messages[-1].content)}
     except (httpx.HTTPError, KeyError, IndexError, ValueError) as error:
         print("Gemini error:", getattr(getattr(error, "response", None), "text", error))

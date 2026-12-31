@@ -174,7 +174,7 @@ catch(e){document.getElementById('root').textContent='The app could not start: '
 </script><style>#ai-panel[hidden]{display:none}</style>
 <div id="ai" style="position:fixed;right:16px;bottom:16px;z-index:20">
 <div id="ai-panel" hidden class="bg-panel border border-line rounded-lg p-3 mb-2 flex flex-col gap-2" style="width:min(360px,calc(100vw - 32px));height:min(480px,70vh)">
-<b>Meridian AI</b><p class="text-xs text-mute">Educational only. It can be wrong and has no live prices. Don’t type private information.</p>
+<b>Meridian AI</b><p class="text-xs text-mute">Educational only. It can be wrong and its prices may be delayed. Don’t type private information.</p>
 <div id="ai-log" aria-live="polite" style="flex:1;overflow-y:auto;white-space:pre-wrap;overflow-wrap:anywhere"></div>
 <form id="ai-form" class="flex gap-2"><input id="ai-input" class="flex-1" maxlength="1000" aria-label="Message" placeholder="Ask a question"><button class="bg-acc text-white rounded px-3">Send</button></form></div>
 <button id="ai-toggle" class="bg-acc text-white rounded-full px-5 py-3" style="display:block;margin-left:auto">Ask Meridian</button></div>
