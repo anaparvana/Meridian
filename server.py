@@ -38,12 +38,20 @@ def fetch(url, params, seconds, headers=None):
     hit = cache.get(key)
     if hit and hit[0] > time.time():
         return hit[1]
-    try:
-        response = httpx.get(url, params=params, headers=headers, timeout=10)
-    except httpx.HTTPError:
-        raise HTTPException(502, "Market data service is unreachable.")
-    if response.status_code != 200:
-        raise HTTPException(response.status_code, "Market data request failed.")
+    response = None
+    for attempt in range(2):  # try twice before giving up
+        try:
+            response = httpx.get(url, params=params, headers=headers, timeout=10)
+            if response.status_code < 500:
+                break
+        except httpx.HTTPError as error:
+            print("Market data problem:", url, type(error).__name__)
+    if response is None or response.status_code != 200:
+        status = 502 if response is None else response.status_code
+        print("Market data failed:", url, status)
+        if hit and (status == 429 or status >= 500):
+            return hit[1]  # show the last value we had
+        raise HTTPException(status, "Market data request failed.")
     data = response.json()
     if not (isinstance(data, dict) and data.get("status") == "error"):
         if len(cache) > 1000:
