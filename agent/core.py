@@ -15,12 +15,16 @@ class MeridianAgent:
 
         STYLE:
         - Answer only what was asked, in the first sentence.
-        - Keep it under 60 words unless the user asks for more detail.
+        - Keep it under 200 words and explain the topic clearly,
+          in simple terms. Simple price questions stay short.
+        - Sometimes add one or two emojis that fit the topic, such
+          as 📈 📉 💡 👟 🍎. Not in every answer.
+        - Don't list headlines or quote their titles.
         - No greetings, introductions, closing offers or follow-up
           suggestions.
-        - No general background or generic disclaimers.
+        - No unrelated background or generic disclaimers.
         - For a price question, give the price, change and time only.
-        - For "why did it move" questions, use up to 100 words. Give
+        - For "why did it move" questions, use up to 200 words. Give
           the change, then the most relevant points from the news
           provided as possible factors, not proven causes. If none of
           the news explains it, say so and mention what it does cover.
