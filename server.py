@@ -1,14 +1,17 @@
 """Backend for Meridian Markets. Run: uvicorn server:app --reload"""
-import json
 import os
-import re
 import time
+from typing import Literal
 from pathlib import Path
 
 import httpx
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+
+from agent.core import MeridianAgent
 
 load_dotenv()
 FINNHUB_KEY = os.getenv("FINNHUB_API_KEY", "").strip()
@@ -16,6 +19,9 @@ TWELVE_KEY = os.getenv("TWELVE_DATA_API_KEY", "").strip()
 PAGE = Path(__file__).with_name("index.html")
 
 app = FastAPI(title="Meridian Markets")
+# Lets your GitHub page ask this server for data.
+app.add_middleware(CORSMiddleware, allow_origins=["https://anaparvana.github.io"],
+                   allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
 
 # ---------- market data, with a small cache to respect rate limits ----------
 
@@ -63,30 +69,51 @@ def history(symbol: str, interval: str, outputsize: int):
     return fetch("https://api.twelvedata.com/time_series", params, seconds)
 
 
+# ---------- Meridian AI ----------
+
+OPENAI_KEY = os.getenv("OPENAI_API_KEY", "").strip()
+PER_VISITOR_PER_DAY = 20
+EVERYONE_PER_DAY = 200
+usage = {"day": None, "total": 0, "visitors": {}}
+
+
+class Turn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class Chat(BaseModel):
+    messages: list[Turn] = Field(min_length=1, max_length=11)
+
+
+def check_limits(visitor):
+    today = time.strftime("%Y-%m-%d", time.gmtime())
+    if usage["day"] != today:
+        usage.update(day=today, total=0, visitors={})
+    used = usage["visitors"].get(visitor, 0)
+    if used >= PER_VISITOR_PER_DAY or usage["total"] >= EVERYONE_PER_DAY:
+        raise HTTPException(429, "Meridian has reached today's limit. Try again tomorrow.")
+    usage["visitors"][visitor] = used + 1
+    usage["total"] += 1
+
+
+@app.post("/api/chat")
+def chat(body: Chat, request: Request):
+    if not OPENAI_KEY:
+        raise HTTPException(503, "The AI isn't set up yet.")
+    forwarded = request.headers.get("x-forwarded-for", "")
+    check_limits(forwarded.split(",")[0].strip() or request.client.host)
+    try:
+        agent = MeridianAgent()  # your agent, from the agent folder
+        agent.history = [turn.model_dump() for turn in body.messages[:-1]]
+        return {"answer": agent.ask(body.messages[-1].content)}
+    except (httpx.HTTPError, KeyError, ValueError) as error:
+        print("OpenAI error:", getattr(getattr(error, "response", None), "text", error))
+        raise HTTPException(502, "Meridian couldn't answer. Please try again.")
+
+
 # ---------- the website ----------
 
-def swap(html, pattern, new):
-    """Replace one piece of the page, and fail loudly if it isn't there."""
-    html, count = re.subn(pattern, lambda m: new, html, count=1, flags=re.S)
-    if count != 1:
-        raise HTTPException(500, f"index.html has changed; can't find: {pattern}")
-    return html
-
-
-@app.get("/", response_class=HTMLResponse)
+@app.get("/")
 def home():
-    html = PAGE.read_text(encoding="utf-8")
-    keys = {"fh": "server" if FINNHUB_KEY else "",
-            "td": "server" if TWELVE_KEY else ""}
-    # The page only learns whether keys exist, never the keys themselves.
-    html = swap(html, re.escape("const [keys,setKeys]=useStore('keys',{fh:'',td:''});"),
-                f"const keys={json.dumps(keys)};")
-    html = swap(html, re.escape("getJSON('https://finnhub.io/api/v1/'+path+'&token='+encodeURIComponent(key))"),
-                "getJSON('/api/fh/'+path)")
-    html = swap(html, r"https://api\.twelvedata\.com/time_series\?.*?encodeURIComponent\(tdKey\)\}",
-                "/api/history?symbol=${s}&interval=${iv}&outputsize=${n}")
-    html = swap(html, r'<form className="grid gap-2" onSubmit.*?</form>', "")
-    html = swap(html, r"Keys stay in this browser\. Save empty fields to return to demo mode\.",
-                "API keys are set on the server.")
-    html = swap(html, r"Add API keys in Settings\.", "Add API keys to the server .env file.")
-    return html
+    return FileResponse(PAGE)

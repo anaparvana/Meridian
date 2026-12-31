@@ -53,7 +53,8 @@ function demoBars(s:string,r:string):Bar[]{let x=seed(s+r);const rnd=()=>(x=(x*1
  const k=base/p;return out.map(b=>({...b,open:b.open*k,close:b.close*k,high:b.high*k,low:b.low*k}))}
 function demoQuote(s:string):Quote{const b=demoBars(s,'1M'),c=b[b.length-1].close,pc=b[b.length-2].close;const m=c*(1+.025*Math.sin(Date.now()/45000+seed(s)%100));return{c:m,d:m-pc,dp:(m/pc-1)*100,t:0}}
 async function getJSON(u:string){const r=await fetch(u);if(!r.ok)throw Error(r.status===429?'Rate limit reached. Wait a minute, then refresh.':r.status===401||r.status===403?'The API key was rejected or your plan lacks this data.':'Request failed ('+r.status+').');return r.json()}
-const fh=(path:string,key:string)=>getJSON('https://finnhub.io/api/v1/'+path+'&token='+encodeURIComponent(key));
+const API=location.hostname.endsWith('github.io')?'https://meridian-o13w.onrender.com':'';
+const fh=(path:string,key:string)=>getJSON(API+'/api/fh/'+path);
 function useAsync<T>(fn:()=>Promise<T>,deps:any[]){const [st,set]=useState<{data?:T;err?:string;load:boolean}>({load:true});
  useEffect(()=>{let live=true;set({load:true});fn().then(data=>live&&set({data,load:false}),e=>live&&set({err:e.message,load:false}));return()=>{live=false}},deps);return st}
 
@@ -64,7 +65,7 @@ const Chg=({q}:{q?:Quote})=>q?<span className={q.d>=0?'text-up':'text-down'}>{q.
 
 function Chart({s,range,tdKey,demo,theme,money}:any){const el=useRef<HTMLDivElement>(null);
  const st=useAsync<Bar[]>(async()=>{if(demo)return demoBars(s,range);if(!tdKey)throw Error('Add a Twelve Data key in Settings to load price history.');
-  const [iv,n]=RANGES[range];const j=await getJSON(`https://api.twelvedata.com/time_series?symbol=${s}&interval=${iv}&outputsize=${n}&apikey=${encodeURIComponent(tdKey)}`);
+  const [iv,n]=RANGES[range];const j=await getJSON(`${API}/api/history?symbol=${s}&interval=${iv}&outputsize=${n}`);
   if(j.status==='error')throw Error(j.message);
   return j.values.map((v:any)=>({time:Date.parse(v.datetime.replace(' ','T')+(v.datetime.length>10?'Z':'T00:00Z'))/1000,open:+v.open,high:+v.high,low:+v.low,close:+v.close,volume:+v.volume||0})).reverse()},[s,range,tdKey,demo]);
  useEffect(()=>{if(!st.data||!el.current)return;const css=(n:string)=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -127,7 +128,7 @@ function Portfolio({app}:any){const [s,setS]=useState('AAPL');const {money,quote
   <Card><h3 className="font-semibold mb-3">Allocation</h3><div className="w-40 h-40 mx-auto rounded-full" style={{background:`conic-gradient(${slices.map(x=>x.css).join()})`,mask:'radial-gradient(circle,transparent 55%,#000 56%)'}}/>{slices.map(x=><p key={x.k} className="flex justify-between"><span style={{color:x.c}}>■ {x.k}</span>{x.pct.toFixed(1)}%</p>)}</Card></div>}
 
 function App(){const [tab,setTab]=useState('Dashboard');const [sel,setSel]=useState('AAPL');const [term,setTerm]=useState('');const [found,setFound]=useState<any[]>([]);const [msg,setMsg]=useState('');
- const [prefs,setPrefs]=useStore('prefs',{theme:'dark',cur:'USD',range:'3M',auto:true});const [keys,setKeys]=useStore('keys',{fh:'',td:''});
+ const [prefs,setPrefs]=useStore('prefs',{theme:'dark',cur:'USD',range:'3M',auto:true});const keys={fh:'server',td:'server'};
  const [watch,setWatch]=useStore<string[]>('watch',[]);const [dt,setDt]=useStore<Trade[]>('trades',[]);const [lt,setLt]=useStore<Trade[]>('trades_live',[]);const [dh,setDh]=useStore<any[]>('pl_demo',[]);const [lh,setLh]=useStore<any[]>('pl_live',[]);const [extra,setExtra]=useStore<string[]>('extra',[]);
  const [tick,setTick]=useState(0);const demo=!keys.fh;const trades=demo?dt:lt,setTrades=demo?setDt:setLt,hist=demo?dh:lh,setHist=demo?setDh:setLh;const symbols=[...new Set([...Object.keys(CO),...extra,...watch,...Object.keys(book(trades).pos)])];
  useEffect(()=>{document.documentElement.classList.toggle('light',prefs.theme==='light')},[prefs.theme]);
@@ -162,13 +163,33 @@ function App(){const [tab,setTab]=useState('Dashboard');const [sel,setSel]=useSt
   {tab==='Settings'&&<Card className="grid gap-3 max-w-lg">
    {([['theme','Theme',['dark','light']],['cur','Currency',['USD','EUR','GBP','JPY','CAD','INR']],['range','Default chart range',Object.keys(RANGES)]] as const).map(([k,l,o])=><label key={k} className="flex justify-between items-center">{l}<select value={(prefs as any)[k]} onChange={e=>setPrefs({...prefs,[k]:e.target.value})}>{o.map(x=><option key={x}>{x}</option>)}</select></label>)}
    <label className="flex justify-between">Refresh quotes every minute<input type="checkbox" checked={prefs.auto} onChange={e=>setPrefs({...prefs,auto:e.target.checked})}/></label>
-   <form className="grid gap-2" onSubmit={(e:any)=>{e.preventDefault();const d=new FormData(e.target);setKeys({fh:String(d.get('fh')).trim(),td:String(d.get('td')).trim()});setMsg('')}}>
-    <input name="fh" type="password" placeholder="Finnhub API key (quotes, company data, news)" defaultValue={keys.fh}/><input name="td" type="password" placeholder="Twelve Data API key (charts)" defaultValue={keys.td}/><button className="bg-acc text-white rounded py-2">Save keys</button></form>
-   <p className="text-mute text-sm">Keys stay in this browser. Save empty fields to return to demo mode. Currency conversion uses Frankfurter daily reference rates.</p>
+   
+   <p className="text-mute text-sm">Currency conversion uses Frankfurter daily reference rates.</p>
    <button className="text-down text-left" onClick={()=>{setWatch([]);setTrades([]);setHist([]);setExtra([])}}>Reset watchlist and practice account</button></Card>}</main></div>}
 ReactDOM.createRoot(document.getElementById('root')!).render(<App/>);
 </script>
 <script>
 try{(0,eval)(Babel.transform(document.getElementById('app').textContent,{filename:'app.tsx',presets:['typescript','react']}).code)}
 catch(e){document.getElementById('root').textContent='The app could not start: '+e.message}
-</script></body></html>
+</script><style>#ai-panel[hidden]{display:none}</style>
+<div id="ai" style="position:fixed;right:16px;bottom:16px;z-index:20">
+<div id="ai-panel" hidden class="bg-panel border border-line rounded-lg p-3 mb-2 flex flex-col gap-2" style="width:min(360px,calc(100vw - 32px));height:min(480px,70vh)">
+<b>Meridian AI</b><p class="text-xs text-mute">Educational only. It can be wrong and has no live prices.</p>
+<div id="ai-log" aria-live="polite" style="flex:1;overflow-y:auto;white-space:pre-wrap;overflow-wrap:anywhere"></div>
+<form id="ai-form" class="flex gap-2"><input id="ai-input" class="flex-1" maxlength="1000" aria-label="Message" placeholder="Ask a question"><button class="bg-acc text-white rounded px-3">Send</button></form></div>
+<button id="ai-toggle" class="bg-acc text-white rounded-full px-5 py-3" style="display:block;margin-left:auto">Ask Meridian</button></div>
+<script>
+(()=>{const API=location.hostname.endsWith('github.io')?'https://meridian-o13w.onrender.com':'';
+const $=id=>document.getElementById(id);let history=[],busy=false;
+const add=(who,text)=>{const p=document.createElement('p');p.className='mb-2';p.textContent=who+': '+text;$('ai-log').append(p);$('ai-log').scrollTop=1e9;return p};
+$('ai-toggle').onclick=()=>{$('ai-panel').hidden=!$('ai-panel').hidden};
+$('ai-form').onsubmit=async e=>{e.preventDefault();const text=$('ai-input').value.trim();if(!text||busy)return;
+busy=true;$('ai-input').value='';add('You',text);const wait=add('Meridian','thinking…');
+const messages=[...history,{role:'user',content:text}];
+try{const r=await fetch(API+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages})});
+const data=await r.json();if(!r.ok)throw Error(typeof data.detail==='string'?data.detail:'Request failed.');
+wait.textContent='Meridian: '+data.answer;history=[...messages,{role:'assistant',content:data.answer.slice(0,4000)}].slice(-10)}
+catch(err){wait.textContent=err.message;$('ai-input').value=text}
+busy=false}})();
+</script>
+</body></html>
