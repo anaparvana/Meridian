@@ -150,10 +150,17 @@ def live_quotes(messages):
             news = fetch("https://finnhub.io/api/v1/company-news",
                          {"symbol": symbol, "from": day(7), "to": day(0)}, 900,
                          {"X-Finnhub-Token": FINNHUB_KEY})
-            for item in news[:2]:
+            # Put stories that name the company in the headline first
+            names = [n for n, t in NAMES.items() if t == symbol]
+            news = sorted(news, key=lambda x: not any(
+                n in x["headline"].lower() for n in names))
+            for item in news[:3]:
                 when = time.strftime("%Y-%m-%d", time.gmtime(item["datetime"]))
                 lines.append(f"{symbol} headline ({when}, {item['source']}): "
                              f"{item['headline'][:200]}")
+                summary = " ".join(str(item.get("summary", "")).split())
+                if summary:
+                    lines.append(f"  summary: {summary[:400]}")
         except (HTTPException, KeyError, TypeError, ValueError):
             pass
     return "\n".join(lines)

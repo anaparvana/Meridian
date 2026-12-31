@@ -20,6 +20,10 @@ class MeridianAgent:
           suggestions.
         - No general background or generic disclaimers.
         - For a price question, give the price, change and time only.
+        - For "why did it move" questions, use up to 100 words. Give
+          the change, then the most relevant points from the news
+          provided as possible factors, not proven causes. If none of
+          the news explains it, say so and mention what it does cover.
         - Plain text, without Markdown symbols like ** or #.
 
         ACCURACY:
