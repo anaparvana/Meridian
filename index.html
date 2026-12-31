@@ -127,6 +127,10 @@ function Portfolio({app}:any){const [s,setS]=useState('AAPL');const {money,quote
   <h3 className="font-semibold mt-4">History</h3>{[...trades].reverse().map((x:Trade)=><p key={x.id} className="border-t border-line py-1 text-sm">{x.at}: {x.side} {x.n} {x.s} at {money(x.p)}</p>)}</Card>
   <Card><h3 className="font-semibold mb-3">Allocation</h3><div className="w-40 h-40 mx-auto rounded-full" style={{background:`conic-gradient(${slices.map(x=>x.css).join()})`,mask:'radial-gradient(circle,transparent 55%,#000 56%)'}}/>{slices.map(x=><p key={x.k} className="flex justify-between"><span style={{color:x.c}}>■ {x.k}</span>{x.pct.toFixed(1)}%</p>)}</Card></div>}
 
+function MarketStatus(){const [open,setOpen]=useState<boolean|null>(null);
+ useEffect(()=>{const load=()=>fh('stock/market-status?exchange=US','').then((r:any)=>setOpen(r.isOpen),()=>setOpen(null));load();const i=setInterval(load,60000);return()=>clearInterval(i)},[]);
+ return open===null?null:<span className={'text-sm '+(open?'text-up':'text-mute')}>● US market {open?'open':'closed'}</span>}
+
 function App(){const [tab,setTab]=useState('Dashboard');const [sel,setSel]=useState('AAPL');const [term,setTerm]=useState('');const [found,setFound]=useState<any[]>([]);const [msg,setMsg]=useState('');
  const [prefs,setPrefs]=useStore('prefs',{theme:'dark',cur:'USD',range:'3M',auto:true});const keys={fh:'server',td:'server'};
  const [watch,setWatch]=useStore<string[]>('watch',[]);const [dt,setDt]=useStore<Trade[]>('trades',[]);const [lt,setLt]=useStore<Trade[]>('trades_live',[]);const [dh,setDh]=useStore<any[]>('pl_demo',[]);const [lh,setLh]=useStore<any[]>('pl_live',[]);const [extra,setExtra]=useStore<string[]>('extra',[]);
@@ -148,7 +152,7 @@ function App(){const [tab,setTab]=useState('Dashboard');const [sel,setSel]=useSt
   setMsg('Searching…');try{const r=await fh(`search?q=${encodeURIComponent(term)}&exchange=US`,keys.fh);setFound(r.result.slice(0,6));setMsg(r.result.length?'':'No matches.')}catch(x:any){setMsg(x.message)}};
  const movers=[...symbols].filter(s=>last[s]).sort((a,b)=>Math.abs(last[b].dp)-Math.abs(last[a].dp)).slice(0,4);
  return <div className="max-w-6xl mx-auto p-4">
-  <header className="flex flex-wrap items-center justify-between gap-3 mb-3"><h1 className="text-xl font-semibold">Meridian Markets</h1>
+  <header className="flex flex-wrap items-center justify-between gap-3 mb-3"><h1 className="text-xl font-semibold">Meridian Markets</h1><MarketStatus/>
    <nav className="flex flex-wrap gap-1">{['Dashboard','Stocks','Watchlist','Portfolio','Settings'].map(t=><button key={t} onClick={()=>setTab(t)} className={'px-3 py-2 rounded '+(tab===t?'bg-acc text-white':'text-mute')}>{t}</button>)}</nav></header>
   <div className={'rounded border px-3 py-2 mb-4 flex justify-between gap-3 text-sm '+(demo?'border-amber-500 text-amber-500':'border-line text-mute')}><span>{demo?'DEMO DATA. All prices, statistics and news are invented. Add API keys in Settings.':'API data from Finnhub and Twelve Data. It may be delayed.'}</span><button onClick={()=>setTick(tick+1)}>{qs.load?'Loading…':'Refresh'}</button></div>
   {qs.data?.fail&&<Err m={qs.data.fail}/>}{fx.err&&<Err m="Exchange rate unavailable, showing USD."/>}
