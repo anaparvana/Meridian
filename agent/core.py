@@ -6,7 +6,7 @@ import httpx
 class MeridianAgent:
 
     def __init__(self):
-        self.model = "gpt-6-luna"
+        self.model = "gemini-3.5-flash-lite"
         self.history = []
 
         self.instructions = """
@@ -39,18 +39,25 @@ class MeridianAgent:
         messages = self.history + [{"role": "user", "content": question}]
 
         response = httpx.post(
-            "https://api.openai.com/v1/responses",
-            headers={"Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}"},
-            json={"model": self.model, "instructions": self.instructions,
-                  "input": messages, "reasoning": {"effort": "none"},
-                  "max_output_tokens": 800, "store": False},
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{self.model}:generateContent",
+            headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"].strip()},
+            json={
+                "system_instruction": {"parts": [{"text": self.instructions}]},
+                "contents": [
+                    {"role": "model" if m["role"] == "assistant" else "user",
+                     "parts": [{"text": m["content"]}]}
+                    for m in messages
+                ],
+                "generationConfig": {"maxOutputTokens": 2000},
+            },
             timeout=60)
         response.raise_for_status()
-        data = response.json()
+        result = response.json()["candidates"][0]
 
         answer = "".join(part.get("text", "")
-                         for item in data["output"] if item["type"] == "message"
-                         for part in item["content"])
+                         for part in result.get("content", {}).get("parts", [])
+                         if not part.get("thought"))
 
         if not answer or not answer.strip():
             answer = "I couldn't generate a response. Please try again."
@@ -61,7 +68,7 @@ class MeridianAgent:
         # Keep the latest 10 conversation exchanges.
         self.history = self.history[-20:]
 
-        if data.get("status") == "incomplete":
+        if result.get("finishReason") == "MAX_TOKENS":
             answer += "\n\n(Reply hit the length limit. Type 'continue' for more.)"
 
         return answer

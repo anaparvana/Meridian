@@ -71,7 +71,7 @@ def history(symbol: str, interval: str, outputsize: int):
 
 # ---------- Meridian AI ----------
 
-OPENAI_KEY = os.getenv("OPENAI_API_KEY", "").strip()
+GEMINI_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 PER_VISITOR_PER_DAY = 20
 EVERYONE_PER_DAY = 200
 usage = {"day": None, "total": 0, "visitors": {}}
@@ -99,7 +99,7 @@ def check_limits(visitor):
 
 @app.post("/api/chat")
 def chat(body: Chat, request: Request):
-    if not OPENAI_KEY:
+    if not GEMINI_KEY:
         raise HTTPException(503, "The AI isn't set up yet.")
     forwarded = request.headers.get("x-forwarded-for", "")
     check_limits(forwarded.split(",")[0].strip() or request.client.host)
@@ -107,8 +107,8 @@ def chat(body: Chat, request: Request):
         agent = MeridianAgent()  # your agent, from the agent folder
         agent.history = [turn.model_dump() for turn in body.messages[:-1]]
         return {"answer": agent.ask(body.messages[-1].content)}
-    except (httpx.HTTPError, KeyError, ValueError) as error:
-        print("OpenAI error:", getattr(getattr(error, "response", None), "text", error))
+    except (httpx.HTTPError, KeyError, IndexError, ValueError) as error:
+        print("Gemini error:", getattr(getattr(error, "response", None), "text", error))
         raise HTTPException(502, "Meridian couldn't answer. Please try again.")
 
 
