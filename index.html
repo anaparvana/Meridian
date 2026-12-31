@@ -86,6 +86,7 @@ function Detail({s,app}:any){const {demo,key,money}=app;const [range,setRange]=u
    <p className="text-3xl">{q?money(q.c):'—'} <span className="text-lg"><Chg q={q}/></span></p><p className="text-xs text-mute">{app.stamp(q)}</p></div>
    <button className="self-start border border-line rounded px-3 py-2" onClick={()=>app.toggle(s)}>{app.watch.includes(s)?'★ Remove from watchlist':'☆ Add to watchlist'}</button></div>
   <div className="flex flex-wrap gap-1 my-3">{Object.keys(RANGES).map(r=><button key={r} onClick={()=>setRange(r)} className={'px-3 py-1 rounded '+(r===range?'bg-acc text-white':'text-mute')}>{r}</button>)}</div>
+  {CO[s]&&<button className="bg-acc text-white rounded px-3 py-2 mb-3" onClick={()=>window.dispatchEvent(new CustomEvent('ask-meridian',{detail:'How is '+CO[s][0]+' ('+s+') doing today?'}))}>Ask Meridian about this stock</button>}
   <div className="mb-3"><Order s={s} app={app}/></div>
   <Chart s={s} range={range} tdKey={app.tdKey} demo={demo} theme={app.prefs.theme} money={money}/></Card>
   <Card>{info.load?<Load/>:info.err?<Err m={info.err}/>:<>
@@ -186,6 +187,7 @@ catch(e){document.getElementById('root').textContent='The app could not start: '
 (()=>{const API=location.hostname.endsWith('github.io')?'https://meridian-o13w.onrender.com':'';
 const $=id=>document.getElementById(id);let history=[],busy=false;
 const add=(who,text)=>{const p=document.createElement('p');p.className='mb-2';p.textContent=who+': '+text;$('ai-log').append(p);$('ai-log').scrollTop=1e9;return p};
+window.addEventListener('ask-meridian',e=>{$('ai-panel').hidden=false;$('ai-input').value=e.detail;$('ai-input').focus()});
 $('ai-toggle').onclick=()=>{$('ai-panel').hidden=!$('ai-panel').hidden};
 $('ai-form').onsubmit=async e=>{e.preventDefault();const text=$('ai-input').value.trim();if(!text||busy)return;
 busy=true;$('ai-input').value='';add('You',text);const wait=add('Meridian','thinking…');
