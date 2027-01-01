@@ -128,9 +128,19 @@ function Portfolio({app}:any){const [s,setS]=useState('AAPL');const {money,quote
   <h3 className="font-semibold mt-4">History</h3>{[...trades].reverse().map((x:Trade)=><p key={x.id} className="border-t border-line py-1 text-sm">{x.at}: {x.side} {x.n} {x.s} at {money(x.p)}</p>)}</Card>
   <Card><h3 className="font-semibold mb-3">Allocation</h3><div className="w-40 h-40 mx-auto rounded-full" style={{background:`conic-gradient(${slices.map(x=>x.css).join()})`,mask:'radial-gradient(circle,transparent 55%,#000 56%)'}}/>{slices.map(x=><p key={x.k} className="flex justify-between"><span style={{color:x.c}}>■ {x.k}</span>{x.pct.toFixed(1)}%</p>)}</Card></div>}
 
+// NYSE holidays and 1pm closes for 2027. Add the next year's dates when it ends.
+const HOLIDAYS=['2027-01-01','2027-01-18','2027-02-15','2027-03-26','2027-05-31','2027-06-18','2027-07-05','2027-09-06','2027-11-25','2027-12-24'];
+const EARLY=['2027-11-26'];
+const nyParts=(ms:number)=>{const p:any={};new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',weekday:'short'}).formatToParts(ms).forEach(x=>p[x.type]=x.value);return p};
+// The real moment when a New York clock shows this date and time
+const nyTime=(date:string,h:number,m:number)=>{const want=Date.parse(date+'T00:00Z')+(h*60+m)*60000;const p=nyParts(want);const shown=Date.parse(p.year+'-'+p.month+'-'+p.day+'T'+p.hour+':'+p.minute+'Z');return want+(want-shown)};
+function nextChange(open:boolean){const now=Date.now();const p=nyParts(now);const start=Date.parse(p.year+'-'+p.month+'-'+p.day+'T12:00Z');
+ for(let i=0;i<10;i++){const day=new Date(start+i*864e5);const date=day.toISOString().slice(0,10);if(day.getUTCDay()%6===0||HOLIDAYS.includes(date))continue;
+  const t=open?nyTime(date,EARLY.includes(date)?13:16,0):nyTime(date,9,30);if(t>now)return t}return null}
 function MarketStatus(){const [open,setOpen]=useState<boolean|null>(null);
  useEffect(()=>{const load=()=>fh('stock/market-status?exchange=US','').then((r:any)=>setOpen(r.isOpen),()=>setOpen(null));load();const i=setInterval(load,60000);return()=>clearInterval(i)},[]);
- return open===null?null:<span className={'text-sm '+(open?'text-up':'text-mute')}>● US market {open?'open':'closed'}</span>}
+ if(open===null)return null;const t=nextChange(open);
+ return <span className={'text-sm '+(open?'text-up':'text-mute')}>● US market {open?'open':'closed'}{t&&' · '+(open?'closes ':'opens ')+new Date(t).toLocaleString(undefined,{weekday:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short'})}</span>}
 
 function App(){const [tab,setTab]=useState('Dashboard');const [sel,setSel]=useState('AAPL');const [term,setTerm]=useState('');const [found,setFound]=useState<any[]>([]);const [msg,setMsg]=useState('');
  const [prefs,setPrefs]=useStore('prefs',{theme:'dark',cur:'USD',range:'3M',auto:true});const keys={fh:'server',td:'server'};
@@ -192,7 +202,7 @@ $('ai-toggle').onclick=()=>{$('ai-panel').hidden=!$('ai-panel').hidden};
 $('ai-form').onsubmit=async e=>{e.preventDefault();const text=$('ai-input').value.trim();if(!text||busy)return;
 busy=true;$('ai-input').value='';add('You',text);const wait=add('Meridian','thinking…');
 const messages=[...history,{role:'user',content:text}];
-try{const r=await fetch(API+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages})});
+try{const r=await fetch(API+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages,tz:Intl.DateTimeFormat().resolvedOptions().timeZone})});
 const data=await r.json();if(!r.ok)throw Error(typeof data.detail==='string'?data.detail:'Request failed.');
 wait.textContent='Meridian: '+data.answer;history=[...messages,{role:'assistant',content:data.answer.slice(0,4000)}].slice(-10)}
 catch(err){wait.textContent=err.message;$('ai-input').value=text}
