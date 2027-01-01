@@ -32,7 +32,7 @@ cache = {}
 # Finnhub path -> seconds to reuse an answer
 FINNHUB_PATHS = {"quote": 55, "search": 3600, "stock/profile2": 86400,
                  "stock/metric": 3600, "company-news": 900,
-                 "stock/market-status": 60}
+                 "stock/market-status": 60, "news": 900}
 
 
 def fetch(url, params, seconds, headers=None):

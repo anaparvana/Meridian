@@ -152,6 +152,16 @@ function MarketStatus(){const [open,setOpen]=useState<boolean|null>(null);
  if(open===null)return null;const t=nextChange(open);
  return <span className={'text-sm '+(open?'text-up':'text-mute')}>● US market {open?'open':'closed'}{t&&' · '+(open?'closes ':'opens ')+new Date(t).toLocaleString(undefined,{weekday:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short'})}</span>}
 
+function Home({app,go}:any){const news=useAsync<any[]>(()=>fh('news?category=general',''),[]);
+ const {cash,pos}=book(app.trades);const held=Object.entries(pos);const ready=held.every(([s])=>app.quotes[s]);
+ const total=cash+held.reduce((a,[s,p]:any)=>a+p.n*(app.quotes[s]?.c||0),0),gain=total-START;
+ return <><div className="grid md:grid-cols-2 gap-4">
+  <Card><h2 className="font-semibold mb-2">Your watchlist</h2>{app.watch.length?<Rows list={app.watch.slice(0,4)} app={app}/>:<p className="text-mute">Tap ☆ beside a stock to follow it here.</p>}</Card>
+  <Card><h2 className="font-semibold mb-2">Practice portfolio</h2><p className="text-3xl">{ready?app.money(total):'…'}</p>
+   {ready&&<p className={gain>=0?'text-up':'text-down'}>{gain>=0?'+':''}{app.money(gain)} since you started</p>}<p className="text-mute text-sm mb-3">Virtual money, no risk.</p>
+   <button className="bg-acc text-white rounded px-4 py-2" onClick={()=>go('Portfolio')}>{app.trades.length?'View portfolio':'Start trading'}</button></Card></div>
+  <Card><h2 className="font-semibold mb-2">Market news</h2>{news.load?<Load/>:news.err?<Err m="News is unavailable right now."/>:news.data!.slice(0,5).map((n:any)=><p key={n.id} className="border-t border-line py-2"><a className="hover:text-acc" href={n.url} target="_blank" rel="noreferrer">{n.headline}</a> <span className="block text-mute text-xs">{n.source} · {new Date(n.datetime*1000).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</span></p>)}</Card></>}
+
 function App(){const [tab,setTab]=useState('Dashboard');const [sel,setSel]=useState('AAPL');const [term,setTerm]=useState('');const [found,setFound]=useState<any[]>([]);const [msg,setMsg]=useState('');
  const [prefs,setPrefs]=useStore('prefs',{theme:'dark',cur:'USD',range:'3M',auto:true});const keys={fh:'server',td:'server'};
  const [watch,setWatch]=useStore<string[]>('watch',[]);const [dt,setDt]=useStore<Trade[]>('trades',[]);const [lt,setLt]=useStore<Trade[]>('trades_live',[]);const [dh,setDh]=useStore<any[]>('pl_demo',[]);const [lh,setLh]=useStore<any[]>('pl_live',[]);const [extra,setExtra]=useStore<string[]>('extra',[]);
@@ -179,7 +189,7 @@ function App(){const [tab,setTab]=useState('Dashboard');const [sel,setSel]=useSt
   {qs.data?.fail&&<Err m={qs.data.fail}/>}{fx.err&&<Err m="Exchange rate unavailable, showing USD."/>}
   <main>{tab==='Dashboard'&&<div className="grid gap-4"><div className="grid md:grid-cols-3 gap-4">{IDX.map(([s,n])=><button key={s} className="text-left" onClick={()=>app.open(s)}><Card className="hover:border-acc"><p>{n}</p><p className="text-2xl">{last[s]?money(last[s].c):qs.load?'…':'—'}</p><Chg q={last[s]}/><p className="text-xs text-mute">{s} ETF price, a proxy for the index level</p></Card></button>)}</div>
     <div className="grid md:grid-cols-2 gap-4"><Card><h2 className="font-semibold">Biggest movers in your list</h2>{qs.load&&!movers.length?<Load/>:<Rows list={movers} app={app}/>}</Card>
-    <Card><h2 className="font-semibold mb-2">Market overview</h2><p><span className="text-up">{symbols.filter(s=>last[s]?.d>=0).length} rising</span>, <span className="text-down">{symbols.filter(s=>last[s]?.d<0).length} falling</span></p><p className="text-mute text-sm">Across the stocks you track.</p></Card></div></div>}
+    <Card><h2 className="font-semibold mb-2">Market overview</h2><p><span className="text-up">{symbols.filter(s=>last[s]?.d>=0).length} rising</span>, <span className="text-down">{symbols.filter(s=>last[s]?.d<0).length} falling</span></p><p className="text-mute text-sm">Across the stocks you track.</p></Card></div><Home app={app} go={setTab}/></div>}
   {tab==='Stocks'&&<Card><form onSubmit={search} className="flex gap-2 mb-3"><input className="flex-1" aria-label="Search" placeholder="Company name or ticker" value={term} onChange={e=>setTerm(e.target.value)}/><button className="bg-acc text-white rounded px-4">Search</button></form>
     <p className="text-mute">{msg}</p>{found.map(r=><button key={r.symbol} className="block py-1 text-acc" onClick={()=>{if(!symbols.includes(r.symbol))setExtra([...extra,r.symbol]);app.open(r.symbol)}}>{r.symbol}: {r.description}</button>)}<Rows list={matches} app={app}/></Card>}
   {tab==='Stock'&&<Detail key={sel} s={sel} app={app}/>}
