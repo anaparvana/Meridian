@@ -75,6 +75,16 @@ function Chart({s,range,tdKey,demo,theme,money}:any){const el=useRef<HTMLDivElem
   v.setData(st.data.map(b=>({time:b.time,value:b.volume,color:(b.close>=b.open?css('--up'):css('--down'))+'66'})));ch.timeScale().fitContent();return()=>ch.remove()},[st.data,theme,money]);
  return st.load?<Load/>:st.err?<Err m={st.err}/>:<div ref={el} className="h-80 md:h-[420px]"/>}
 
+const HELP:Record<string,string>={
+ 'Market cap':'The total value of all the company’s shares: share price times number of shares.',
+ 'P/E (TTM)':'Share price divided by the last 12 months of earnings per share. It shows how much investors pay for each $1 of profit.',
+ '52-week high':'The highest price in the past year.',
+ '52-week low':'The lowest price in the past year.',
+ 'Volume':'How many shares were traded. This is demo data.',
+ '10-day avg volume':'The average number of shares traded per day over the last 10 trading days.'};
+function Term({name}:{name:string}){const [show,setShow]=useState(false);
+ return <>{name} <button aria-label={'What is '+name+'?'} aria-expanded={show} onClick={()=>setShow(!show)} className="border border-line rounded-full w-5 h-5 text-xs text-acc">?</button>{show&&<span className="block text-xs text-ink mt-1">{HELP[name]}</span>}</>}
+
 function Detail({s,app}:any){const {demo,key,money}=app;const [range,setRange]=useState(app.prefs.range);
  const info=useAsync<any>(async()=>{if(demo){const h=demoBars(s,'1Y');return{cap:(seed(s)%3000+200)*1000,pe:15+seed(s)%40,hi:Math.max(...h.map(b=>b.high)),lo:Math.min(...h.map(b=>b.low)),vol:h[h.length-1].volume/1e6,news:['Sample headline: quarterly results preview','Sample headline: new product announcement'].map(headline=>({headline:headline+' ('+s+')',source:'Demo'}))}}
   const day=(o:number)=>new Date(Date.now()-o*864e5).toISOString().slice(0,10);
@@ -91,7 +101,7 @@ function Detail({s,app}:any){const {demo,key,money}=app;const [range,setRange]=u
   <Chart s={s} range={range} tdKey={app.tdKey} demo={demo} theme={app.prefs.theme} money={money}/></Card>
   <Card>{info.load?<Load/>:info.err?<Err m={info.err}/>:<>
    <p className="mb-3">{CO[s]?.[1]||(d.industry?'Industry: '+d.industry:'No description available.')}</p>
-   <dl className="grid grid-cols-2 md:grid-cols-5 gap-3">{[['Market cap',d.cap?money(d.cap*1e6,true):'—'],['P/E (TTM)',d.pe?d.pe.toFixed(1):'—'],['52-week high',d.hi?money(d.hi):'—'],['52-week low',d.lo?money(d.lo):'—'],[demo?'Volume':'10-day avg volume',d.vol?d.vol.toFixed(1)+'M':'—']].map(([a,b])=><div key={a}><dt className="text-mute text-sm">{a}</dt><dd className="text-lg">{b}</dd></div>)}</dl>
+   <dl className="grid grid-cols-2 md:grid-cols-5 gap-3">{[['Market cap',d.cap?money(d.cap*1e6,true):'—'],['P/E (TTM)',d.pe?d.pe.toFixed(1):'—'],['52-week high',d.hi?money(d.hi):'—'],['52-week low',d.lo?money(d.lo):'—'],[demo?'Volume':'10-day avg volume',d.vol?d.vol.toFixed(1)+'M':'—']].map(([a,b])=><div key={a}><dt className="text-mute text-sm"><Term name={a as string}/></dt><dd className="text-lg">{b}</dd></div>)}</dl>
    <h3 className="font-semibold mt-5">Company news{demo&&' (demo)'}</h3>{d.news.length?d.news.map((n:any,i:number)=><p key={i} className="border-t border-line py-2">{n.url?<a className="hover:text-acc" href={n.url} target="_blank" rel="noreferrer">{n.headline}</a>:n.headline} <span className="text-mute text-sm">{n.source}</span></p>):<p className="text-mute">No news in the past 7 days.</p>}</>}</Card></div>}
 
 function Rows({list,app}:any){return <div>{list.map((s:string)=><div key={s} className="flex items-center gap-3 border-t border-line py-2">
