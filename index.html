@@ -3,7 +3,7 @@
 <title>Meridian Markets</title>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-<script>tailwind.config={theme:{extend:{colors:{bg:'var(--bg)',panel:'var(--panel)',line:'var(--line)',ink:'var(--ink)',mute:'var(--mute)',up:'var(--up)',down:'var(--down)',acc:'#4c8dff'}}}}</script>
+<script>tailwind.config={theme:{extend:{colors:{bg:'var(--bg)',panel:'var(--panel)',line:'var(--line)',ink:'var(--ink)',mute:'var(--mute)',up:'var(--up)',down:'var(--down)',acc:'var(--acc,#4c8dff)'}}}}</script>
 <style>
 :root{--bg:#03060d;--panel:#0a1222;--line:#1b2944;--ink:#e8eefb;--mute:#8595b4;--up:#22c38e;--down:#ff5b6e;color-scheme:dark}
 :root.light{--bg:#f3f6fb;--panel:#fff;--line:#dbe2ee;--ink:#0b1426;--mute:#566480;--up:#087f5b;--down:#c92a40;color-scheme:light}
@@ -11,6 +11,8 @@ body{background:var(--bg) linear-gradient(var(--line) 1px,transparent 1px) 0 0/1
 input,select{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-width:0}
 button{transition:.2s}button:hover{filter:brightness(1.3)}
 html{font-size:18px}
+.settings{zoom:1.25}
+@media (max-width:700px){.settings{zoom:1.1}}
 </style></head><body><div id="root">Loading… (an internet connection is required)</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
@@ -165,11 +167,30 @@ function TopStock({app}:any){const s=app.symbols.filter((x:string)=>app.quotes[x
   <p className="text-mute text-sm mb-2">Past month. A strong day is not a recommendation to buy.</p>
   <Chart key={s} s={s} range="1M" tdKey={app.tdKey} demo={app.demo} theme={app.prefs.theme} money={app.money}/></Card>}
 
+function Watchlist({app}:any){const [sort,setSort]=useState('Order added');const [term,setTerm]=useState('');
+ const q=app.quotes,val=(s:string,k:'c'|'dp')=>q[s]?q[s][k]:-Infinity;
+ const list=[...app.watch];
+ if(sort==='Biggest gain today')list.sort((a,b)=>val(b,'dp')-val(a,'dp'));
+ if(sort==='Highest price')list.sort((a,b)=>val(b,'c')-val(a,'c'));
+ if(sort==='Name')list.sort((a,b)=>(CO[a]?.[0]??a).localeCompare(CO[b]?.[0]??b));
+ const t=term.trim().toLowerCase();
+ const found=t?app.symbols.filter((s:string)=>!app.watch.includes(s)&&(s+' '+(CO[s]?.[0]??'')).toLowerCase().includes(t)).slice(0,5):[];
+ return <Card><h2 className="font-semibold mb-2">Watchlist</h2>
+  <input className="w-full mb-2" aria-label="Add a stock" placeholder="Add a stock: type a name or ticker" value={term} onChange={e=>setTerm(e.target.value)}/>
+  {t&&<div className="mb-4">{found.length?<><p className="text-sm text-mute">Tap ☆ to add</p><Rows list={found} app={app}/></>:<p className="text-mute text-sm">No new match. Try the Stocks tab to search more companies.</p>}</div>}
+  <label className="flex items-center gap-2 mb-2 text-sm">Sort by<select value={sort} onChange={e=>setSort(e.target.value)}>{['Order added','Biggest gain today','Highest price','Name'].map(o=><option key={o}>{o}</option>)}</select></label>
+  {app.watch.length?<Rows list={list} app={app}/>:<p className="text-mute">Your watchlist is empty. Add a stock above.</p>}</Card>}
+
 function App(){const [tab,setTab]=useState('Dashboard');const [sel,setSel]=useState('AAPL');const [term,setTerm]=useState('');const [found,setFound]=useState<any[]>([]);const [msg,setMsg]=useState('');
  const [prefs,setPrefs]=useStore('prefs',{theme:'dark',cur:'USD',range:'3M',auto:true});const keys={fh:'server',td:'server'};
  const [watch,setWatch]=useStore<string[]>('watch',[]);const [dt,setDt]=useStore<Trade[]>('trades',[]);const [lt,setLt]=useStore<Trade[]>('trades_live',[]);const [dh,setDh]=useStore<any[]>('pl_demo',[]);const [lh,setLh]=useStore<any[]>('pl_live',[]);const [extra,setExtra]=useStore<string[]>('extra',[]);
  const [tick,setTick]=useState(0);const demo=!keys.fh;const trades=demo?dt:lt,setTrades=demo?setDt:setLt,hist=demo?dh:lh,setHist=demo?setDh:setLh;const symbols=[...new Set([...Object.keys(CO),...extra,...watch,...Object.keys(book(trades).pos)])];
  useEffect(()=>{document.documentElement.classList.toggle('light',prefs.theme==='light')},[prefs.theme]);
+ const p=prefs as any;
+ useEffect(()=>{const c:any={Purple:'#8b5cf6',Pink:'#db2777',Teal:'#0d9488',Orange:'#ea580c'};document.documentElement.style.setProperty('--acc',c[p.accent]||'#4c8dff')},[p.accent]);
+ useEffect(()=>{if(p.start)setTab(p.start)},[]);
+ useEffect(()=>{const hide=()=>{const el=document.getElementById('ai');if(el)el.style.display=p.ai===false?'none':''};hide();document.addEventListener('DOMContentLoaded',hide);return()=>document.removeEventListener('DOMContentLoaded',hide)},[p.ai]);
+ useEffect(()=>{document.documentElement.style.fontSize=(prefs as any).size==='Normal'?'16px':'18px'},[(prefs as any).size]);
  useEffect(()=>{if(!prefs.auto)return;const i=setInterval(()=>setTick(t=>t+1),demo?10000:60000);return()=>clearInterval(i)},[demo,prefs.auto]);
  const all=[...IDX.map(i=>i[0]),...symbols];
  const qs=useAsync<{q:Record<string,Quote>;fail:string}>(async()=>{const q:Record<string,Quote>={};let fail='';await Promise.all(all.map(async s=>{try{if(demo)q[s]=demoQuote(s);else{const r=await fh(`quote?symbol=${s}`,keys.fh);if(r.c)q[s]=r;else fail='No quote for '+s}}catch(e:any){fail=e.message}}));return{q,fail,k:keys.fh}},[keys.fh,all.join(),tick]);
@@ -196,13 +217,15 @@ function App(){const [tab,setTab]=useState('Dashboard');const [sel,setSel]=useSt
   {tab==='Stocks'&&<Card><form onSubmit={search} className="flex gap-2 mb-3"><input className="flex-1" aria-label="Search" placeholder="Company name or ticker" value={term} onChange={e=>setTerm(e.target.value)}/><button className="bg-acc text-white rounded px-4">Search</button></form>
     <p className="text-mute">{msg}</p>{found.map(r=><button key={r.symbol} className="block py-1 text-acc" onClick={()=>{if(!symbols.includes(r.symbol))setExtra([...extra,r.symbol]);app.open(r.symbol)}}>{r.symbol}: {r.description}</button>)}<Rows list={matches} app={app}/></Card>}
   {tab==='Stock'&&<Detail key={sel} s={sel} app={app}/>}
-  {tab==='Watchlist'&&<Card><h2 className="font-semibold">Watchlist</h2>{watch.length?<Rows list={watch} app={app}/>:<p className="text-mute">Select ☆ beside a stock to add it.</p>}</Card>}
+  {tab==='Watchlist'&&<Watchlist app={app}/>}
   {tab==='Portfolio'&&<Portfolio app={app}/>}
-  {tab==='Settings'&&<Card className="grid gap-3 max-w-lg">
-   {([['theme','Theme',['dark','light']],['cur','Currency',['USD','EUR','GBP','JPY','CAD','INR']],['range','Default chart range',Object.keys(RANGES)]] as const).map(([k,l,o])=><label key={k} className="flex justify-between items-center">{l}<select value={(prefs as any)[k]} onChange={e=>setPrefs({...prefs,[k]:e.target.value})}>{o.map(x=><option key={x}>{x}</option>)}</select></label>)}
+  {tab==='Settings'&&<Card className="settings grid gap-3 max-w-lg mx-auto">
+   {([['theme','Theme',['dark','light']],['cur','Currency',['USD','EUR','GBP','JPY','CAD','INR']],['range','Default chart range',Object.keys(RANGES)],['size','Text size',['Large','Normal']],['accent','Accent color',['Blue','Purple','Pink','Teal','Orange']],['start','Open the site on',['Dashboard','Stocks','Watchlist','Portfolio']]] as const).map(([k,l,o])=><label key={k} className="flex justify-between items-center">{l}<select value={(prefs as any)[k]} onChange={e=>setPrefs({...prefs,[k]:e.target.value})}>{o.map(x=><option key={x}>{x}</option>)}</select></label>)}
    <label className="flex justify-between">Refresh quotes every minute<input type="checkbox" checked={prefs.auto} onChange={e=>setPrefs({...prefs,auto:e.target.checked})}/></label>
    
    <p className="text-mute text-sm">Currency conversion uses Frankfurter daily reference rates.</p>
+   <label className="flex justify-between">Show the Ask Meridian button<input type="checkbox" checked={(prefs as any).ai!==false} onChange={e=>setPrefs({...prefs,ai:e.target.checked} as any)}/></label>
+   <div className="border-t border-line pt-3 text-sm"><h3 className="font-semibold mb-1">About</h3><p className="text-mute">Meridian Markets is a learning project. Prices and news come from Finnhub and charts from Twelve Data, and may be delayed. Meridian AI uses Google Gemini and can be wrong. Nothing here is financial advice.</p></div>
    <button className="text-down text-left" onClick={()=>{setWatch([]);setTrades([]);setHist([]);setExtra([])}}>Reset watchlist and practice account</button></Card>}</main></div>}
 ReactDOM.createRoot(document.getElementById('root')!).render(<App/>);
 </script>
